@@ -1,0 +1,6 @@
+{
+  "name": "VideoMind AI",
+  "description": "See Deeper. Understand Every Moment. AI-powered video intelligence workspace with dynamic inspection, timestamp-grounded answers, and persistent video chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

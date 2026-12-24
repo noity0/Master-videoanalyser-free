@@ -1,0 +1,435 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'hafsashamimakhtar@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+    function isBoundedList(data, key, maxLen) {
+      return (key in data) && (data[key] is list) && data[key].size() <= maxLen;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isOptionalString(data, 'photoURL', 512)
+        && data.role in ['user', 'admin']
+        && data.plan in ['free', 'pro', 'ultra']
+        && data.creditBalance is number && data.creditBalance >= 0 && data.creditBalance <= 100000
+        && data.monthlyCreditsAllowance is number && data.monthlyCreditsAllowance >= 0 && data.monthlyCreditsAllowance <= 100000
+        && data.savedVideoCount is number && data.savedVideoCount >= 0 && data.savedVideoCount <= 10000
+        && isOptionalNumber(data, 'dailyRequestsUsed')
+        && isOptionalString(data, 'dailyResetKey', 16)
+        && data.retentionDays is number && data.retentionDays >= 1 && data.retentionDays <= 3650
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isOptionalString(data, 'description', 1000)
+        && data.originalFileName is string && data.originalFileName.size() >= 1 && data.originalFileName.size() <= 200
+        && data.mimeType in ['video/mp4', 'video/quicktime', 'video/webm']
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 524288000
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 14400
+        && isOptionalNumber(data, 'width')
+        && isOptionalNumber(data, 'height')
+        && data.storageBackend in ['server_private', 'firebase_storage']
+        && isOptionalString(data, 'storageKey', 256)
+        && isOptionalString(data, 'geminiFileName', 256)
+        && isOptionalString(data, 'geminiFileUri', 512)
+        && (!('geminiFileState' in data) || data.geminiFileState in ['NONE', 'PROCESSING', 'ACTIVE', 'FAILED'])
+        && data.status in ['uploaded', 'processing', 'ready', 'error', 'deleted']
+        && isOptionalString(data, 'errorMessage', 500)
+        && isOptionalNumber(data, 'sceneCount')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysis(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.videoId is string && isValidId(data.videoId)
+        && data.mode in ['deep', 'scenes', 'audio', 'timestamp', 'objects', 'qa', 'compare', 'report']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isOptionalString(data, 'prompt', 2000)
+        && data.modelId is string && data.modelId.size() >= 1 && data.modelId.size() <= 100
+        && data.status in ['pending', 'completed', 'failed']
+        && data.answer is string && data.answer.size() <= 20000
+        && data.confidence in ['high', 'medium', 'low']
+        && isBoundedList(data, 'events', 100)
+        && isBoundedList(data, 'limitations', 30)
+        && (!('toolTrace' in data) || (data.toolTrace is list && data.toolTrace.size() <= 30))
+        && data.creditsCharged is number && data.creditsCharged >= 0 && data.creditsCharged <= 1000
+        && isOptionalString(data, 'errorMessage', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.videoId is string && isValidId(data.videoId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptionalString(data, 'lastInteractionId', 256)
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.conversationId is string && isValidId(data.conversationId)
+        && data.videoId is string && isValidId(data.videoId)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && (!('confidence' in data) || data.confidence in ['high', 'medium', 'low', 'none'])
+        && (!('events' in data) || (data.events is list && data.events.size() <= 60))
+        && (!('limitations' in data) || (data.limitations is list && data.limitations.size() <= 30))
+        && (!('toolTrace' in data) || (data.toolTrace is list && data.toolTrace.size() <= 30))
+        && isOptionalString(data, 'modelId', 100)
+        && data.creditsCharged is number && data.creditsCharged >= 0 && data.creditsCharged <= 1000
+        && data.status in ['complete', 'error']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.videoId is string && isValidId(data.videoId)
+        && data.type in ['deep', 'scenes', 'audio', 'timestamp', 'objects', 'qa', 'compare', 'report', 'upload']
+        && data.status in ['queued', 'running', 'completed', 'failed']
+        && data.modelId is string && data.modelId.size() >= 1 && data.modelId.size() <= 100
+        && data.creditsReserved is number && data.creditsReserved >= 0 && data.creditsReserved <= 1000
+        && data.creditsRefunded is number && data.creditsRefunded >= 0 && data.creditsRefunded <= 1000
+        && isOptionalString(data, 'errorMessage', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.ownerId is string && isValidId(data.ownerId)
+        && data.plan in ['free', 'pro', 'ultra']
+        && data.status in ['active', 'past_due', 'canceled', 'unconfigured']
+        && data.provider in ['stripe', 'none']
+        && isOptionalString(data, 'providerCustomerId', 128)
+        && isOptionalString(data, 'providerSubscriptionId', 128)
+        && data.cancelAtPeriodEnd is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreditTx(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.type in ['grant', 'reserve', 'deduct', 'refund', 'plan_reset', 'admin_adjust']
+        && data.amount is number && data.amount >= -100000 && data.amount <= 100000
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 100000
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200
+        && isOptionalString(data, 'relatedJobId', 128)
+        && isOptionalString(data, 'relatedVideoId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsageLog(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && isOptionalString(data, 'videoId', 128)
+        && data.operation is string && data.operation.size() >= 1 && data.operation.size() <= 64
+        && data.modelId is string && data.modelId.size() >= 1 && data.modelId.size() <= 100
+        && data.creditsUsed is number && data.creditsUsed >= 0 && data.creditsUsed <= 1000
+        && data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 600000
+        && data.status in ['ok', 'error']
+        && isOptionalString(data, 'errorCode', 100)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.defaultModelId is string && data.defaultModelId.size() >= 1 && data.defaultModelId.size() <= 100
+        && data.maxUploadMb is number && data.maxUploadMb >= 10 && data.maxUploadMb <= 2048
+        && data.maxDurationSeconds is number && data.maxDurationSeconds >= 60 && data.maxDurationSeconds <= 14400
+        && data.freeMonthlyCredits is number && data.freeMonthlyCredits >= 0 && data.freeMonthlyCredits <= 10000
+        && data.proMonthlyCredits is number && data.proMonthlyCredits >= 0 && data.proMonthlyCredits <= 100000
+        && data.ultraMonthlyCredits is number && data.ultraMonthlyCredits >= 0 && data.ultraMonthlyCredits <= 100000
+        && data.proPriceUsd is number && data.proPriceUsd >= 0 && data.proPriceUsd <= 1000
+        && data.ultraPriceUsd is number && data.ultraPriceUsd >= 0 && data.ultraPriceUsd <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    // --- /users ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'plan', 'creditBalance', 'monthlyCreditsAllowance', 'savedVideoCount', 'retentionDays', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'plan', 'creditBalance', 'monthlyCreditsAllowance', 'savedVideoCount', 'dailyRequestsUsed', 'dailyResetKey', 'retentionDays', 'createdAt', 'updatedAt'])
+        && (isAdmin() || (incoming().role == 'user' && incoming().plan == 'free' && incoming().creditBalance <= 20 && incoming().monthlyCreditsAllowance <= 20));
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().plan == existing().plan
+            && incoming().monthlyCreditsAllowance == existing().monthlyCreditsAllowance
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'retentionDays', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().plan == existing().plan
+            && incoming().monthlyCreditsAllowance == existing().monthlyCreditsAllowance
+            && incoming().diff(existing()).affectedKeys().hasOnly(['savedVideoCount', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().plan == existing().plan
+            && incoming().monthlyCreditsAllowance == existing().monthlyCreditsAllowance
+            && incoming().creditBalance <= existing().monthlyCreditsAllowance
+            && incoming().diff(existing()).affectedKeys().hasOnly(['creditBalance', 'dailyRequestsUsed', 'dailyResetKey', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- /admins ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminMarker(incoming())
+        && incoming().keys().hasAll(['uid', 'email', 'grantedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- /videos ---
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(videoId) && isVerified() && isValidVideo(incoming())
+        && incoming().id == videoId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'title', 'originalFileName', 'mimeType', 'sizeBytes', 'durationSeconds', 'storageBackend', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'title', 'description', 'originalFileName', 'mimeType', 'sizeBytes', 'durationSeconds', 'width', 'height', 'storageBackend', 'storageKey', 'geminiFileName', 'geminiFileUri', 'geminiFileState', 'status', 'errorMessage', 'sceneCount', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(videoId) && isVerified() && isValidVideo(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'geminiFileName', 'geminiFileUri', 'geminiFileState', 'errorMessage', 'durationSeconds', 'width', 'height', 'sceneCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(videoId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /analyses ---
+    match /analyses/{analysisId} {
+      allow get: if isValidId(analysisId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(analysisId) && isVerified() && isValidAnalysis(incoming())
+        && incoming().id == analysisId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'videoId', 'mode', 'title', 'modelId', 'status', 'answer', 'confidence', 'events', 'limitations', 'creditsCharged', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'videoId', 'mode', 'title', 'prompt', 'modelId', 'status', 'answer', 'confidence', 'events', 'limitations', 'toolTrace', 'creditsCharged', 'errorMessage', 'createdAt', 'updatedAt'])
+        && exists(/databases/$(database)/documents/videos/$(incoming().videoId))
+        && get(/databases/$(database)/documents/videos/$(incoming().videoId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(analysisId) && isVerified() && isValidAnalysis(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoId == existing().videoId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']))
+        );
+      allow delete: if isValidId(analysisId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /conversations ---
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(conversationId) && isVerified() && isValidConversation(incoming())
+        && incoming().id == conversationId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'videoId', 'title', 'messageCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'videoId', 'title', 'lastInteractionId', 'messageCount', 'createdAt', 'updatedAt'])
+        && exists(/databases/$(database)/documents/videos/$(incoming().videoId))
+        && get(/databases/$(database)/documents/videos/$(incoming().videoId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(conversationId) && isVerified() && isValidConversation(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoId == existing().videoId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastInteractionId', 'messageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(conversationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // --- /conversations/{conversationId}/messages ---
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isValidId(conversationId) && isSignedIn() && (
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid || isAdmin()
+        );
+        allow create: if isValidId(conversationId) && isValidId(messageId) && isVerified() && isValidMessage(incoming())
+          && incoming().id == messageId
+          && incoming().conversationId == conversationId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().keys().hasAll(['id', 'ownerId', 'conversationId', 'videoId', 'role', 'content', 'status', 'creditsCharged', 'createdAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'conversationId', 'videoId', 'role', 'content', 'confidence', 'events', 'limitations', 'toolTrace', 'modelId', 'creditsCharged', 'status', 'createdAt'])
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow update: if isAdmin() && isValidId(conversationId) && isValidId(messageId) && isValidMessage(incoming());
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- /jobs ---
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(jobId) && isVerified() && isValidJob(incoming())
+        && incoming().id == jobId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'videoId', 'type', 'status', 'modelId', 'creditsReserved', 'creditsRefunded', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'videoId', 'type', 'status', 'modelId', 'creditsReserved', 'creditsRefunded', 'errorMessage', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(jobId) && isVerified() && isValidJob(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoId == existing().videoId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && !(existing().status in ['completed', 'failed'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'creditsRefunded', 'errorMessage', 'updatedAt']))
+        );
+      allow delete: if isValidId(jobId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /subscriptions ---
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidSubscription(incoming())
+        && incoming().ownerId == userId
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['ownerId', 'plan', 'status', 'provider', 'cancelAtPeriodEnd', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'plan', 'status', 'provider', 'providerCustomerId', 'providerSubscriptionId', 'cancelAtPeriodEnd', 'updatedAt'])
+        && (isAdmin() || (incoming().plan == 'free' && incoming().status == 'unconfigured' && incoming().provider == 'none'));
+      allow update: if isValidId(userId) && isAdmin() && isValidSubscription(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- /creditTransactions ---
+    match /creditTransactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txId) && isVerified() && isValidCreditTx(incoming())
+        && incoming().id == txId
+        && incoming().createdAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'type', 'amount', 'balanceAfter', 'reason', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'type', 'amount', 'balanceAfter', 'reason', 'relatedJobId', 'relatedVideoId', 'createdAt'])
+        && (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid && incoming().type in ['grant', 'reserve', 'deduct', 'refund'] && incoming().amount <= 20)
+        );
+      allow update: if false;
+      allow delete: if isValidId(txId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /usageLogs ---
+    match /usageLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) && isVerified() && isValidUsageLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().keys().hasAll(['id', 'ownerId', 'operation', 'modelId', 'creditsUsed', 'latencyMs', 'status', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'videoId', 'operation', 'modelId', 'creditsUsed', 'latencyMs', 'status', 'errorCode', 'createdAt']);
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /appConfig ---
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

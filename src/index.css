@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #090b0e;
+  --color-surface: #11151c;
+  --color-elevated: #161b24;
+  --color-cyan-accent: #06b6d4;
+  --color-cyan-bright: #22d3ee;
+  --color-indigo-muted: #818cf8;
+}
+
+@layer base {
+  html {
+    background-color: #090b0e;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.vm-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.vm-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vm-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+
+.vm-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.vm-markdown p {
+  margin-bottom: 0.65rem;
+  line-height: 1.65;
+}
+
+.vm-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.vm-markdown ul, .vm-markdown ol {
+  margin: 0.5rem 0 0.75rem 1.25rem;
+}
+
+.vm-markdown ul {
+  list-style-type: disc;
+}
+
+.vm-markdown ol {
+  list-style-type: decimal;
+}
+
+.vm-markdown li {
+  margin-bottom: 0.3rem;
+}
+
+.vm-markdown strong {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.vm-markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.vm-markdown pre {
+  background: #0d1117;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

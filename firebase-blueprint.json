@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated VideoMind AI user profile, plan tier, and credit balance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "plan": { "type": "string", "enum": ["free", "pro", "ultra"] },
+        "creditBalance": { "type": "number" },
+        "monthlyCreditsAllowance": { "type": "number" },
+        "savedVideoCount": { "type": "number" },
+        "dailyRequestsUsed": { "type": "number" },
+        "dailyResetKey": { "type": "string", "maxLength": 16 },
+        "retentionDays": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "plan", "creditBalance", "monthlyCreditsAllowance", "savedVideoCount", "retentionDays", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Owner-only role marker document for admin access validation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Private uploaded video metadata record linked to backend storage and Gemini Files API.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "originalFileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "enum": ["video/mp4", "video/quicktime", "video/webm"] },
+        "sizeBytes": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "storageBackend": { "type": "string", "enum": ["server_private", "firebase_storage"] },
+        "storageKey": { "type": "string", "maxLength": 256 },
+        "geminiFileName": { "type": "string", "maxLength": 256 },
+        "geminiFileUri": { "type": "string", "maxLength": 512 },
+        "geminiFileState": { "type": "string", "enum": ["NONE", "PROCESSING", "ACTIVE", "FAILED"] },
+        "status": { "type": "string", "enum": ["uploaded", "processing", "ready", "error", "deleted"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "sceneCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "originalFileName", "mimeType", "sizeBytes", "durationSeconds", "storageBackend", "status", "createdAt", "updatedAt"]
+    },
+    "Analysis": {
+      "title": "Analysis",
+      "description": "Structured Gemini video intelligence analysis and reusable timeline metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["deep", "scenes", "audio", "timestamp", "objects", "qa", "compare", "report"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "prompt": { "type": "string", "maxLength": 2000 },
+        "modelId": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "completed", "failed"] },
+        "answer": { "type": "string", "maxLength": 20000 },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+        "events": { "type": "array" },
+        "limitations": { "type": "array" },
+        "toolTrace": { "type": "array" },
+        "creditsCharged": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "videoId", "mode", "title", "modelId", "status", "answer", "confidence", "events", "limitations", "creditsCharged", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Persistent video intelligence conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "lastInteractionId": { "type": "string", "maxLength": 256 },
+        "messageCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "videoId", "title", "messageCount", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Message inside a video conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low", "none"] },
+        "events": { "type": "array" },
+        "limitations": { "type": "array" },
+        "toolTrace": { "type": "array" },
+        "modelId": { "type": "string", "maxLength": 100 },
+        "creditsCharged": { "type": "number" },
+        "status": { "type": "string", "enum": ["complete", "error"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "conversationId", "videoId", "role", "content", "status", "creditsCharged", "createdAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Video processing and AI analysis job record tracking reservation and refund status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["deep", "scenes", "audio", "timestamp", "objects", "qa", "compare", "report", "upload"] },
+        "status": { "type": "string", "enum": ["queued", "running", "completed", "failed"] },
+        "modelId": { "type": "string", "maxLength": 100 },
+        "creditsReserved": { "type": "number" },
+        "creditsRefunded": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "videoId", "type", "status", "modelId", "creditsReserved", "creditsRefunded", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "User subscription record synced strictly from verified payment webhooks or admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan": { "type": "string", "enum": ["free", "pro", "ultra"] },
+        "status": { "type": "string", "enum": ["active", "past_due", "canceled", "unconfigured"] },
+        "provider": { "type": "string", "enum": ["stripe", "none"] },
+        "providerCustomerId": { "type": "string", "maxLength": 128 },
+        "providerSubscriptionId": { "type": "string", "maxLength": 128 },
+        "cancelAtPeriodEnd": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "plan", "status", "provider", "cancelAtPeriodEnd", "updatedAt"]
+    },
+    "CreditTransaction": {
+      "title": "CreditTransaction",
+      "description": "Immutable credit balance ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["grant", "reserve", "deduct", "refund", "plan_reset", "admin_adjust"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "relatedJobId": { "type": "string", "maxLength": 128 },
+        "relatedVideoId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "type", "amount", "balanceAfter", "reason", "createdAt"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Immutable API and model invocation log for quota and cost monitoring.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "maxLength": 128 },
+        "operation": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "modelId": { "type": "string", "maxLength": 100 },
+        "creditsUsed": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "status": { "type": "string", "enum": ["ok", "error"] },
+        "errorCode": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "operation", "modelId", "creditsUsed", "latencyMs", "status", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Configurable platform settings, plans, credit pricing, and upload limits managed by admins.",
+      "type": "object",
+      "properties": {
+        "defaultModelId": { "type": "string", "maxLength": 100 },
+        "maxUploadMb": { "type": "number" },
+        "maxDurationSeconds": { "type": "number" },
+        "freeMonthlyCredits": { "type": "number" },
+        "proMonthlyCredits": { "type": "number" },
+        "ultraMonthlyCredits": { "type": "number" },
+        "proPriceUsd": { "type": "number" },
+        "ultraPriceUsd": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultModelId", "maxUploadMb", "maxDurationSeconds", "freeMonthlyCredits", "proMonthlyCredits", "ultraMonthlyCredits", "proPriceUsd", "ultraPriceUsd", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user account profiles and credit balances." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Explicit owner-admin authorization markers." },
+    "/videos/{videoId}": { "schema": { "$ref": "#/entities/Video" }, "description": "Private uploaded video metadata records." },
+    "/analyses/{analysisId}": { "schema": { "$ref": "#/entities/Analysis" }, "description": "Structured Gemini video analyses and reports." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Persistent video conversation threads." },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Individual messages inside a conversation." },
+    "/jobs/{jobId}": { "schema": { "$ref": "#/entities/Job" }, "description": "Background and synchronous video analysis jobs." },
+    "/subscriptions/{userId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "User subscription status and plan records." },
+    "/creditTransactions/{txId}": { "schema": { "$ref": "#/entities/CreditTransaction" }, "description": "Immutable credit balance ledger transactions." },
+    "/usageLogs/{logId}": { "schema": { "$ref": "#/entities/UsageLog" }, "description": "Immutable API usage and latency logs." },
+    "/appConfig/{configId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Admin-managed platform configuration." }
+  }
+}
